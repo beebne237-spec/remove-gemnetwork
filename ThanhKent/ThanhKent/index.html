@@ -1,0 +1,1711 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sora Watermark Remover</title>
+  <style>
+    /* ─── Design Tokens ─── */
+    :root {
+      --bg: #0a0a0f;
+      --surface: #141420;
+      --surface-2: #1c1c2e;
+      --border: rgba(255,255,255,0.08);
+      --border-hover: rgba(255,255,255,0.18);
+      --text: #f0f0f5;
+      --text-2: #a0a0b8;
+      --text-3: #60607a;
+      --green: #10e8a0;
+      --green-dim: rgba(16,232,160,0.12);
+      --green-glow: rgba(16,232,160,0.25);
+      --blue: #4f8ef7;
+      --red: #ef4444;
+      --radius-lg: 16px;
+      --radius-md: 10px;
+      --radius-sm: 6px;
+      --shadow: 0 4px 32px rgba(0,0,0,0.4);
+      --transition: 0.2s ease;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Inter, sans-serif;
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    /* ─── Header ─── */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(10,10,15,0.85);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--text-3);
+      transition: background var(--transition), box-shadow var(--transition);
+    }
+    .brand-dot.active {
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green-glow);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 6px var(--green-glow); }
+      50%       { box-shadow: 0 0 14px var(--green); }
+    }
+
+    .brand-name {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      background: linear-gradient(90deg, #fff 60%, var(--green));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .status-badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-2);
+      transition: all var(--transition);
+    }
+    .status-badge.busy {
+      background: var(--green-dim);
+      border-color: rgba(16,232,160,0.3);
+      color: var(--green);
+    }
+
+    /* ─── Page layout ─── */
+    main {
+      max-width: 840px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+
+    /* ─── Hero ─── */
+    .hero {
+      text-align: center;
+      margin-bottom: 48px;
+    }
+    .hero-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--green);
+      background: var(--green-dim);
+      border: 1px solid rgba(16,232,160,0.25);
+      padding: 5px 14px;
+      border-radius: 999px;
+      margin-bottom: 20px;
+    }
+    .hero h1 {
+      font-size: clamp(28px,5vw,48px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      margin-bottom: 16px;
+    }
+    .hero h1 span { color: var(--green); }
+    .hero p {
+      font-size: 16px;
+      color: var(--text-2);
+      max-width: 540px;
+      margin: 0 auto;
+    }
+
+    /* ─── Stats ─── */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+    }
+    .stat-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-3);
+      margin-bottom: 6px;
+    }
+    .stat-value {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .stat-value.green { color: var(--green); }
+
+    /* ─── Upload card ─── */
+    .upload-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-2);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 16px;
+    }
+
+    /* Model selector */
+    .model-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .model-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-2);
+      white-space: nowrap;
+    }
+    .model-options {
+      display: flex;
+      gap: 8px;
+    }
+    .model-btn {
+      padding: 6px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-2);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all var(--transition);
+    }
+    .model-btn:hover { border-color: var(--border-hover); color: var(--text); }
+    .model-btn.selected {
+      background: var(--green-dim);
+      border-color: rgba(16,232,160,0.4);
+      color: var(--green);
+    }
+
+    /* ─── URL input ─── */
+    .url-input-wrap {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .url-icon {
+      font-size: 20px;
+      flex-shrink: 0;
+      opacity: 0.6;
+    }
+    .url-input {
+      flex: 1;
+      background: var(--surface-2);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px 16px;
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+      transition: border-color var(--transition), box-shadow var(--transition);
+      min-width: 0;
+    }
+    .url-input::placeholder { color: var(--text-3); }
+    .url-input:focus {
+      outline: none;
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px var(--green-dim);
+    }
+    .submit-btn {
+      flex-shrink: 0;
+      padding: 12px 22px;
+      border-radius: var(--radius-md);
+      background: var(--green);
+      border: none;
+      color: #0a0a0f;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all var(--transition);
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .submit-btn:hover { background: #0dd490; box-shadow: 0 0 14px var(--green-glow); }
+    .submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .url-hint {
+      font-size: 12px;
+      color: var(--text-3);
+      margin-top: 10px;
+    }
+
+    .url-processing {
+      margin-top: 18px;
+      padding: 16px 20px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-2);
+    }
+    .url-processing .spinner {
+      margin: 0;
+      flex-shrink: 0;
+      width: 20px; height: 20px;
+      border-width: 2px;
+    }
+    .url-processing-url {
+      font-size: 11px;
+      color: var(--text-3);
+      font-family: monospace;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      margin-top: 2px;
+    }
+    .url-processing-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+    /* ─── Download history panel ─── */
+    .history-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .history-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border);
+      transition: background var(--transition);
+    }
+    .history-row:last-child { border-bottom: none; }
+    .history-row:hover { background: rgba(255,255,255,0.025); }
+    .history-thumb {
+      width: 60px; height: 34px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      flex-shrink: 0;
+      overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+    .history-info { flex: 1; min-width: 0; }
+    .history-title {
+      font-size: 13px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .history-time { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+    .history-actions { display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+    .btn-sm {
+      padding: 5px 11px;
+      border-radius: var(--radius-sm);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-2);
+      transition: all var(--transition);
+      display: inline-flex; align-items: center; gap: 4px;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .btn-sm:hover { border-color: var(--border-hover); color: var(--text); }
+    .btn-sm-green {
+      background: var(--green-dim);
+      border-color: rgba(16,232,160,0.4);
+      color: var(--green);
+    }
+    .btn-sm-green:hover { background: rgba(16,232,160,0.2); }
+    .hist-progress { display: flex; align-items: center; gap: 8px; }
+    .hist-progress-bar { width: 90px; height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; }
+    .hist-progress-fill { height: 100%; background: var(--green); border-radius: 3px; transition: width 0.4s ease; }
+    .hist-pct { font-size: 11px; color: var(--green); font-weight: 700; min-width: 34px; text-align: right; }
+    .hist-status-label { font-size: 11px; color: var(--text-3); }
+    .hist-error { font-size: 11px; color: #ff5c5c; font-weight: 700; }
+
+    /* ─── Sora Preview panel ─── */
+    .preview-panel {
+      margin-top: 18px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .preview-video-wrap {
+      position: relative;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-height: 320px;
+      overflow: hidden;
+    }
+    .preview-video {
+      width: 100%;
+      max-height: 320px;
+      object-fit: contain;
+      display: block;
+    }
+    .preview-video-loading {
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .preview-close {
+      position: absolute;
+      top: 8px; right: 8px;
+      background: rgba(0,0,0,0.55);
+      border: none;
+      border-radius: 50%;
+      width: 28px; height: 28px;
+      color: #fff;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: background var(--transition);
+    }
+    .preview-close:hover { background: rgba(0,0,0,0.8); }
+    .preview-info {
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .preview-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      min-width: 0;
+    }
+    .preview-actions { display: flex; gap: 8px; flex-shrink: 0; }
+    .btn-dl {
+      padding: 8px 16px;
+      border-radius: var(--radius-sm);
+      background: var(--green);
+      border: none;
+      color: #0a0a0f;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all var(--transition);
+      display: flex; align-items: center; gap: 5px;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .btn-dl:hover { background: #0dd490; box-shadow: 0 0 12px var(--green-glow); }
+    .btn-wm {
+      padding: 8px 16px;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1.5px solid rgba(79,142,247,0.4);
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all var(--transition);
+      display: flex; align-items: center; gap: 5px;
+      white-space: nowrap;
+    }
+    .btn-wm:hover { background: rgba(79,142,247,0.1); border-color: var(--blue); }
+
+    /* Spinner */
+    .spinner {
+      display: inline-block;
+      width: 28px; height: 28px;
+      border: 3px solid var(--border);
+      border-top-color: var(--green);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-bottom: 12px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ─── Task panel ─── */
+    .task-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .refresh-btn {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text-2);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 5px 12px;
+      cursor: pointer;
+      transition: all var(--transition);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .refresh-btn:hover { border-color: var(--border-hover); color: var(--text); }
+
+    /* Empty state */
+    .empty-state {
+      padding: 48px 24px;
+      text-align: center;
+      color: var(--text-3);
+      font-size: 14px;
+    }
+
+    /* Task rows */
+    .task-list { padding: 8px 0; }
+
+    .task-row {
+      display: grid;
+      grid-template-columns: 1fr 120px 200px 80px;
+      align-items: center;
+      padding: 14px 20px;
+      gap: 16px;
+      border-bottom: 1px solid var(--border);
+      transition: background var(--transition);
+    }
+    .task-row:last-child { border-bottom: none; }
+    .task-row:hover { background: rgba(255,255,255,0.025); }
+
+    .task-col-headers {
+      display: grid;
+      grid-template-columns: 1fr 120px 200px 80px;
+      padding: 8px 20px;
+      gap: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .col-head {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-3);
+    }
+
+    .task-name {
+      font-size: 13px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .task-id {
+      font-size: 11px;
+      color: var(--text-3);
+      font-family: monospace;
+      margin-top: 2px;
+    }
+
+    /* Pill */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .pill-dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+    .pill-green  { background: rgba(16,232,160,0.12); color: #10e8a0; }
+    .pill-blue   { background: rgba(79,142,247,0.12); color: #4f8ef7; }
+    .pill-gray   { background: rgba(160,160,184,0.10); color: #a0a0b8; }
+    .pill-red    { background: rgba(239,68,68,0.12); color: #ef4444; }
+    .pill-orange { background: rgba(251,146,60,0.12); color: #fb923c; }
+
+    /* Progress */
+    .progress-wrap { display: flex; align-items: center; gap: 10px; }
+    .progress-track {
+      flex: 1;
+      height: 4px;
+      background: var(--surface-2);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--green);
+      border-radius: 99px;
+      transition: width 0.4s ease;
+    }
+    .progress-fill.error { background: var(--red); }
+    .progress-pct {
+      font-size: 12px;
+      color: var(--text-2);
+      width: 36px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Download button */
+    .dl-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--green-dim);
+      border: 1px solid rgba(16,232,160,0.3);
+      color: var(--green);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all var(--transition);
+    }
+    .dl-btn:hover {
+      background: rgba(16,232,160,0.2);
+      border-color: var(--green);
+    }
+
+    /* ─── How it works ─── */
+    .how-it-works {
+      margin-top: 56px;
+      text-align: center;
+    }
+    .section-title {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 28px;
+    }
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px 20px;
+      text-align: left;
+    }
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px; height: 32px;
+      border-radius: var(--radius-sm);
+      background: var(--green-dim);
+      border: 1px solid rgba(16,232,160,0.25);
+      color: var(--green);
+      font-size: 14px;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+    .step-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .step-desc {
+      font-size: 13px;
+      color: var(--text-2);
+      line-height: 1.6;
+    }
+
+    /* ─── Bookmarklet section ─── */
+    .bm-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 20px 0 16px;
+    }
+    .bm-divider::before, .bm-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+    .bm-divider-text {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-3);
+      white-space: nowrap;
+    }
+
+    .bm-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+    }
+    .bm-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+    }
+    .bm-icon { font-size: 22px; flex-shrink: 0; margin-top: 2px; }
+    .bm-desc {
+      flex: 1;
+      min-width: 0;
+    }
+    .bm-title {
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .bm-steps {
+      font-size: 12px;
+      color: var(--text-2);
+      line-height: 1.7;
+      margin-bottom: 10px;
+    }
+    .bm-steps b { color: var(--green); }
+    .bm-drag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: var(--radius-sm);
+      background: linear-gradient(135deg, #10e8a0 0%, #0dd490 100%);
+      color: #0a0a0f;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: grab;
+      user-select: none;
+      text-decoration: none;
+      border: none;
+      box-shadow: 0 2px 8px rgba(16,232,160,0.3);
+      transition: box-shadow var(--transition), transform var(--transition);
+    }
+    .bm-drag:hover {
+      box-shadow: 0 4px 16px rgba(16,232,160,0.45);
+      transform: translateY(-1px);
+    }
+    .bm-drag:active { cursor: grabbing; }
+    .bm-note {
+      font-size: 11px;
+      color: var(--text-3);
+      margin-top: 8px;
+    }
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast-item {
+      padding: 12px 18px;
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+      pointer-events: auto;
+      animation: slide-in 0.3s ease;
+      max-width: 320px;
+    }
+    .toast-item.success { border-color: rgba(16,232,160,0.4); color: var(--green); }
+    .toast-item.error   { border-color: rgba(239,68,68,0.4);  color: var(--red); }
+    @keyframes slide-in {
+      from { transform: translateX(20px); opacity: 0; }
+      to   { transform: translateX(0);    opacity: 1; }
+    }
+
+    /* ─── Responsive ─── */
+    @media (max-width: 640px) {
+      .stats { grid-template-columns: 1fr 1fr; }
+      .steps { grid-template-columns: 1fr; }
+      .task-col-headers,
+      .task-row {
+        grid-template-columns: 1fr 100px;
+      }
+      .task-row > *:nth-child(3),
+      .task-row > *:nth-child(4),
+      .task-col-headers > *:nth-child(3),
+      .task-col-headers > *:nth-child(4) {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ─── Header ─── -->
+<header>
+  <div class="brand">
+    <div class="brand-dot" id="brand-dot"></div>
+    <span class="brand-name">Sora Watermark Remover</span>
+  </div>
+  <div class="status-badge" id="status-badge">Connecting…</div>
+</header>
+
+<!-- ─── Main content ─── -->
+<main>
+
+  <!-- Hero -->
+  <div class="hero">
+    <div class="hero-tag">
+      <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor">
+        <circle cx="5" cy="5" r="5"/>
+      </svg>
+      AI-Powered · Deep Learning
+    </div>
+    <h1>Xoá logo <span>Sora</span><br/>khỏi video của bạn</h1>
+    <p>Sử dụng YOLO + LAMA / E2FGVI để tự động phát hiện và xoá watermark Sora một cách sạch sẽ, không làm mờ nội dung.</p>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat-card">
+      <div class="stat-label">Trạng thái</div>
+      <div class="stat-value" id="stat-status">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Hàng chờ</div>
+      <div class="stat-value" id="stat-queue">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Đang xử lý</div>
+      <div class="stat-value" id="stat-active">—</div>
+    </div>
+  </div>
+
+  <!-- Upload card -->
+  <div class="upload-card">
+    <div class="card-title">Nhập link video</div>
+
+    <!-- Model selector -->
+    <div class="model-row">
+      <span class="model-label">Model:</span>
+      <div class="model-options">
+        <button class="model-btn selected" data-model="lama" onclick="selectModel(this)">
+          ⚡ Lama (Nhanh)
+        </button>
+        <button class="model-btn" data-model="e2fgvi_hq" onclick="selectModel(this)">
+          ✨ E2FGVI HQ (Chất lượng cao)
+        </button>
+      </div>
+    </div>
+
+    <!-- URL input -->
+    <div class="url-input-wrap">
+      <span class="url-icon">🔗</span>
+      <input
+        type="url"
+        id="url-input"
+        class="url-input"
+        placeholder="https://sora.chatgpt.com/p/s_... hoặc link video trực tiếp"
+        autocomplete="off"
+        spellcheck="false"
+        onkeydown="if(event.key==='Enter') submitUrl()"
+      />
+      <button class="submit-btn" id="submit-btn" onclick="submitUrl()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="5 3 19 12 5 21 5 3"/>
+        </svg>
+        <span id="btn-text">Xử lý</span>
+      </button>
+    </div>
+    <div class="url-hint">Dán link .mp4 trực tiếp — hoặc xem hướng dẫn Bookmarklet phía dưới để gửi thẳng từ trang Sora</div>
+
+    <!-- Processing indicator -->
+    <div id="url-processing" style="display:none" class="url-processing">
+      <div class="spinner"></div>
+      <div class="url-processing-info">
+        <div id="processing-msg">Đang xử lý…</div>
+        <div class="url-processing-url" id="processing-url"></div>
+      </div>
+    </div>
+
+    <!-- Sora preview panel (download / xoá WM) -->
+    <div id="preview-panel" style="display:none" class="preview-panel">
+      <div class="preview-video-wrap">
+        <div class="preview-video-loading" id="preview-loading">
+          <div class="spinner" style="margin:0"></div>
+        </div>
+        <video id="preview-video" class="preview-video" controls preload="metadata"></video>
+        <button class="preview-close" onclick="hidePreview()" title="Đóng">✕</button>
+      </div>
+      <div class="preview-info">
+        <span class="preview-title" id="preview-title">—</span>
+        <div class="preview-actions">
+          <a id="btn-dl" class="btn-dl" download>
+            ⬇ Tải xuống
+          </a>
+          <button id="btn-wm" class="btn-wm" onclick="submitForWM()">
+            ✨ Xoá WM
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Divider -->
+    <div class="bm-divider"><span class="bm-divider-text">Hoặc dùng Bookmarklet (không cần cookies)</span></div>
+
+    <!-- Bookmarklet card -->
+    <div class="bm-card">
+      <div class="bm-row">
+        <div class="bm-icon">🔖</div>
+        <div class="bm-desc">
+          <div class="bm-title">Gửi video Sora trực tiếp từ trình duyệt</div>
+          <div class="bm-steps">
+            <b>Bước 1:</b> Kéo nút xanh sang thanh Bookmarks của trình duyệt<br>
+            <b>Bước 2:</b> Vào <b>sora.chatgpt.com</b>, tìm video cần xử lý<br>
+            <b>Bước 3:</b> Click bookmark → video tự động gửi lên server<br>
+            <b>Bước 4:</b> Quay lại trang này xem tiến độ &amp; tải về
+          </div>
+          <a id="bm-link" class="bm-drag" draggable="true">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+            ✨ Gửi Sora Video → WM Remover
+          </a>
+          <div class="bm-note">⚠️ proxy phải đang chạy trên localhost:5345 &bull; Chọn model trước khi click bookmark</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unified history + queue panel -->
+  <div class="history-panel" id="history-panel">
+    <div class="panel-header">
+      <span class="panel-title">Nhiệm vụ &amp; Lịch sử</span>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="refresh-btn" onclick="fetchQueue()">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <path d="M1 20a9.001 9.001 0 0 1 14.032-7.5L23 10"></path>
+          </svg>
+          Làm mới
+        </button>
+        <button class="refresh-btn" onclick="clearHistory()"
+          style="color:var(--red);border-color:rgba(239,68,68,0.3)">
+          🗑 Xoá LS
+        </button>
+      </div>
+    </div>
+    <div id="history-list-body"><div class="empty-state">Chưa có nhiệm vụ nào.</div></div>
+  </div>
+
+  <!-- How it works -->
+  <div class="how-it-works">
+    <div class="section-title">Cách hoạt động</div>
+    <div class="steps">
+      <div class="step-card">
+        <div class="step-num">1</div>
+        <div class="step-title">Dán link video</div>
+        <div class="step-desc">Cách nhanh: chuột phải vào video Sora → <b>"Copy video address"</b> → dán link .mp4. Hoặc xem hướng dẫn export cookies.txt trong file url_proxy.py.</div>
+      </div>
+      <div class="step-card">
+        <div class="step-num">2</div>
+        <div class="step-title">Xử lý AI</div>
+        <div class="step-desc">YOLO phát hiện vị trí logo, sau đó LAMA hoặc E2FGVI HQ xoá sạch watermark theo từng frame.</div>
+      </div>
+      <div class="step-card">
+        <div class="step-num">3</div>
+        <div class="step-title">Tải về</div>
+        <div class="step-desc">Khi hoàn thành, nhấn nút tải về để lấy video đã được làm sạch logo.</div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- Toast notifications -->
+<div id="toast"></div>
+
+<script>
+  // ──────────────────────────────────────────────
+  //  CONFIGURATION
+  //  API_BASE   = SoraWatermarkCleaner backend (port 5344)
+  //  PROXY_BASE = url_proxy.py server        (port 5345)
+  // ──────────────────────────────────────────────
+  const API_BASE   = 'http://localhost:5345';  // all backend calls go through proxy
+  const PROXY_BASE = 'http://localhost:5345';
+  const POLL_MS    = 2000;
+
+  // ──────────────────────────────────────────────
+  //  State
+  // ──────────────────────────────────────────────
+  let selectedModel = 'lama';
+  let pollTimer     = null;
+
+  // ──────────────────────────────────────────────
+  //  Model selection
+  // ──────────────────────────────────────────────
+  function selectModel(btn) {
+    document.querySelectorAll('.model-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    selectedModel = btn.dataset.model;
+    updateBookmarklet();
+  }
+
+  // ──────────────────────────────────────────────
+  //  Toast notifications
+  // ──────────────────────────────────────────────
+  function toast(msg, type = 'info') {
+    const container = document.getElementById('toast');
+    const el = document.createElement('div');
+    el.className = `toast-item ${type}`;
+    el.textContent = msg;
+    container.appendChild(el);
+    setTimeout(() => el.remove(), 4000);
+  }
+
+  // ──────────────────────────────────────────────
+  //  URL submission  (via url_proxy.py on port 5345)
+  // ──────────────────────────────────────────────
+  function setSubmitState(loading, url = '', msg = '') {
+    const btn         = document.getElementById('submit-btn');
+    const btnText     = document.getElementById('btn-text');
+    const processing  = document.getElementById('url-processing');
+    const processingU = document.getElementById('processing-url');
+    const processingM = document.getElementById('processing-msg');
+    btn.disabled             = loading;
+    btnText.textContent      = loading ? 'Đang xử lý…' : 'Xử lý';
+    processing.style.display = loading ? 'flex' : 'none';
+    if (loading) {
+      processingU.textContent = url;
+      if (processingM) processingM.textContent = msg || 'Đang xử lý…';
+    }
+  }
+
+  function triggerDownload(url, filename) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename || 'sora_video.mp4';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => a.remove(), 2000);
+  }
+
+  async function submitUrl() {
+    const input = document.getElementById('url-input');
+    const url   = input.value.trim();
+
+    if (!url) { toast('Vui lòng nhập link video.', 'error'); return; }
+
+    // ── Sora share link → tải xuống + gửi xóa WM ──
+    if (/sora\.chatgpt\.com\/p\/s_[a-zA-Z0-9]/.test(url)) {
+      setSubmitState(true, url, 'Đang lấy link video từ Sora…');
+      try {
+        const res = await fetch(`${PROXY_BASE}/resolve_sora?url=${encodeURIComponent(url)}`);
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({ detail: res.statusText }));
+          throw new Error(err.detail || `HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        const label = data.title || data.post_id || 'sora_video';
+        input.value = '';
+
+        // Gửi vào backend xóa logo (hệ thống tự tải + xử lý)
+        setSubmitState(true, url, 'Đang tải video và gửi vào hàng chờ xóa logo…');
+        const submitRes = await fetch(
+          `${PROXY_BASE}/submit_url?url=${encodeURIComponent(data.cdn_url)}&cleaner_type=${encodeURIComponent(selectedModel)}`,
+          { method: 'POST' }
+        );
+        if (!submitRes.ok) {
+          const e2 = await submitRes.json().catch(() => ({ detail: submitRes.statusText }));
+          toast(`⚠️ Xóa logo lỗi: ${e2.detail || submitRes.status}`, 'error');
+        } else {
+          const submitData = await submitRes.json();
+          toast('✅ Đang xử lý xóa logo… sẽ thêm vào lịch sử khi xong.', 'success');
+          fetchQueue();
+          watchTaskForHistory(submitData.task_id, label, url);
+        }
+      } catch (err) {
+        toast(`❌ Lỗi: ${err.message}`, 'error');
+      } finally {
+        setSubmitState(false);
+      }
+      return;
+    }
+
+    setSubmitState(true, url, 'Đang tải video và đưa vào hàng chờ…');
+
+    try {
+      // ── blob: URL — fetch the binary in-browser then upload directly ──
+      if (url.startsWith('blob:')) {
+        await submitBlobUrl(url);
+        input.value = '';
+        return;
+      }
+
+      // Validate as normal URL
+      try { new URL(url); } catch { throw new Error('Link không hợp lệ.'); }
+
+      const res = await fetch(
+        `${PROXY_BASE}/submit_url?url=${encodeURIComponent(url)}&cleaner_type=${encodeURIComponent(selectedModel)}`,
+        { method: 'POST' }
+      );
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+
+      const data = await res.json();
+      toast(`✅ Đã gửi! Task ID: ${(data.task_id || '').substring(0, 8)}…`, 'success');
+      input.value = '';
+      fetchQueue();
+    } catch (err) {
+      toast(`❌ Lỗi: ${err.message}`, 'error');
+    } finally {
+      setSubmitState(false);
+    }
+  }
+
+  // ── Blob URL handler: fetch bytes in-browser → upload as multipart ──
+  async function submitBlobUrl(blobUrl) {
+    try {
+      // Fetch the blob data directly (only works in the same browser tab/origin)
+      const blobRes = await fetch(blobUrl);
+      if (!blobRes.ok) throw new Error(`Không đọc được blob (${blobRes.status})`);
+
+      const blob     = await blobRes.blob();
+      const mimeType = blob.type || 'video/mp4';
+      const ext      = mimeType.includes('mp4') ? 'mp4'
+                     : mimeType.includes('webm') ? 'webm'
+                     : mimeType.includes('mov')  ? 'mov'
+                     : 'mp4';
+      const filename = `sora_video_${Date.now()}.${ext}`;
+
+      if (blob.size < 1024) throw new Error('Blob quá nhỏ, có thể đã hết hạn. Thử lại ngay sau khi copy.');
+
+      const formData = new FormData();
+      formData.append('video', blob, filename);
+
+      const res = await fetch(
+        `${PROXY_BASE}/submit_blob?cleaner_type=${encodeURIComponent(selectedModel)}`,
+        { method: 'POST', body: formData }
+      );
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+
+      const data = await res.json();
+      toast(`✅ Đã gửi blob! Task ID: ${(data.task_id || '').substring(0, 8)}…`, 'success');
+      fetchQueue();
+    } catch (err) {
+      // Blob URLs expire quickly or can have CORS issues on cross-origin pages
+      if (err.message.includes('Failed to fetch') || err.message.includes('NetworkError')) {
+        throw new Error(
+          'Blob URL đã hết hạn hoặc bị chặn. ' +
+          'Hãy chuột phải vào video Sora → "Copy video address" ngay lập tức và dán lại.'
+        );
+      }
+      throw err;
+    }
+  }
+
+  // ──────────────────────────────────────────────
+  //  Sora preview (download + xoá WM)
+  // ──────────────────────────────────────────────
+  let _soraPreviewData = null;
+
+  function showPreview(data, originalUrl) {
+    _soraPreviewData = { ...data, _originalUrl: originalUrl };
+    const panel   = document.getElementById('preview-panel');
+    const video   = document.getElementById('preview-video');
+    const title   = document.getElementById('preview-title');
+    const btnDl   = document.getElementById('btn-dl');
+    const loading = document.getElementById('preview-loading');
+    const label   = data.title || data.post_id || 'Sora Video';
+    loading.style.display = 'flex';
+    video.oncanplay = () => { loading.style.display = 'none'; };
+    video.onerror   = () => { loading.style.display = 'none'; };
+    video.src          = data.cdn_url;
+    title.textContent  = label;
+    btnDl.href         = data.cdn_url;
+    btnDl.setAttribute('download', label + '.mp4');
+    panel.style.display = 'block';
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function hidePreview() {
+    const panel   = document.getElementById('preview-panel');
+    const video   = document.getElementById('preview-video');
+    const loading = document.getElementById('preview-loading');
+    video.pause();
+    video.src             = '';
+    loading.style.display = 'none';
+    panel.style.display   = 'none';
+    _soraPreviewData      = null;
+  }
+
+  // ──────────────────────────────────────────────
+  //  Download history (localStorage)
+  // ──────────────────────────────────────────────
+  const HISTORY_KEY = 'sora_dl_history';
+
+  function loadHistory() {
+    try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); }
+    catch { return []; }
+  }
+
+  function saveHistory(list) {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 100)));
+  }
+
+  function addPendingToHistory(task_id, title, sora_url) {
+    const list = loadHistory();
+    if (list.find(x => x.task_id === task_id)) return;
+    list.unshift({ task_id, title, sora_url, ts: Date.now(), done: false, percentage: 0 });
+    saveHistory(list);
+    renderHistoryPanel();
+  }
+
+  function _updateHistoryProgressDOM(task_id, pct) {
+    const pctEl = document.getElementById('hist-pct-' + task_id);
+    const barEl = document.getElementById('hist-bar-' + task_id);
+    if (pctEl) pctEl.textContent = pct + '%';
+    if (barEl) barEl.style.width = pct + '%';
+  }
+
+  function _markHistoryDone(task_id, isError) {
+    const list = loadHistory();
+    const idx  = list.findIndex(x => x.task_id === task_id);
+    if (idx !== -1) {
+      list[idx].done = true;
+      if (isError) list[idx].error = true;
+      else list[idx].percentage = 100;
+      saveHistory(list);
+    }
+    renderHistoryPanel();
+  }
+
+  let _liveQueue = [];
+  const _watchedTasks = new Set();
+
+  async function watchTaskForHistory(task_id, title, sora_url) {
+    if (!task_id || _watchedTasks.has(task_id)) return;
+    _watchedTasks.add(task_id);
+    addPendingToHistory(task_id, title, sora_url);
+    for (let i = 0; i < 200; i++) {
+      await new Promise(r => setTimeout(r, 3000));
+      try {
+        const res = await fetch(`${API_BASE}/api/results?remove_task_id=${encodeURIComponent(task_id)}`);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const pct = data.percentage ?? 0;
+        _updateHistoryProgressDOM(task_id, pct);
+        // also persist latest % to localStorage
+        const list = loadHistory();
+        const idx  = list.findIndex(x => x.task_id === task_id);
+        if (idx !== -1 && !list[idx].done) { list[idx].percentage = pct; saveHistory(list); }
+        if (data.status === 'FINISHED') {
+          _markHistoryDone(task_id, false);
+          toast(`✅ Xoá logo xong: "${title}"`, 'success');
+          fetchQueue();
+          break;
+        }
+        if (data.status === 'ERROR') {
+          _markHistoryDone(task_id, true);
+          toast(`❌ Xoá logo thất bại: "${title}"`, 'error');
+          break;
+        }
+      } catch {}
+    }
+    _watchedTasks.delete(task_id);
+  }
+
+  function clearHistory() {
+    if (!confirm('Xoá toàn bộ lịch sử?')) return;
+    localStorage.removeItem(HISTORY_KEY);
+    renderHistoryPanel();
+  }
+
+  function formatRelTime(ts) {
+    const diff = Date.now() - ts;
+    if (diff < 60000)    return 'Vừa xong';
+    if (diff < 3600000)  return `${Math.floor(diff/60000)} phút trước`;
+    if (diff < 86400000) return `${Math.floor(diff/3600000)} giờ trước`;
+    return new Date(ts).toLocaleDateString('vi-VN');
+  }
+
+  function renderHistoryPanel() {
+    const panel = document.getElementById('history-panel');
+    const body  = document.getElementById('history-list-body');
+    if (!panel || !body) return;
+
+    // Build metadata map from localStorage (sora_url, title, ts)
+    const localList = loadHistory();
+    const localMap  = {};
+    localList.forEach(item => { if (item.task_id) localMap[item.task_id] = item; });
+
+    const seenIds = new Set();
+    const rows = [];
+
+    // 1. Live queue tasks (source of truth for status/percentage)
+    _liveQueue.forEach(task => {
+      seenIds.add(task.id);
+      const local = localMap[task.id] || {};
+      const rawName = task.video_path
+        ? task.video_path.split(/[\\/]/).pop().replace(/^[a-f0-9-]{8,}-[a-f0-9-]+_/, '')
+        : null;
+      rows.push({
+        task_id   : task.id,
+        title     : local.title || rawName || 'sora_video',
+        sora_url  : local.sora_url || null,
+        ts        : local.ts || new Date(task.created_at || Date.now()).getTime(),
+        done      : task.status === 'FINISHED' || task.status === 'ERROR',
+        error     : task.status === 'ERROR',
+        percentage: task.percentage || 0,
+        status    : task.status,
+      });
+    });
+
+    // 2. localStorage-only entries (from old sessions no longer in queue)
+    localList.forEach(item => {
+      if (!seenIds.has(item.task_id)) rows.push(item);
+    });
+
+    if (rows.length === 0) {
+      body.innerHTML = '<div class="empty-state">Chưa có nhiệm vụ nào. Nhập link video để bắt đầu.</div>';
+      return;
+    }
+
+    body.innerHTML = rows.map(item => {
+      const title    = (item.title || 'sora_video').replace(/"/g, '&quot;');
+      const soraHref = item.sora_url || null;
+      let actionsHtml;
+      if (!item.done) {
+        const pct = item.percentage || 0;
+        const statusLabel = item.status === 'QUEUED' ? 'Chờ xử lý' :
+                            item.status === 'UPLOADING' ? 'Đang upload' : 'Đang xóa logo';
+        actionsHtml = `<div class="hist-progress">
+            <div class="hist-progress-bar"><div class="hist-progress-fill" id="hist-bar-${item.task_id}" style="width:${pct}%"></div></div>
+            <span class="hist-pct" id="hist-pct-${item.task_id}">${pct}%</span>
+            <span class="hist-status-label">${statusLabel}</span>
+          </div>`;
+      } else if (item.error) {
+        actionsHtml = `<span class="hist-error">❌ Lỗi xử lý</span>`;
+      } else {
+        const dlHref  = item.task_id ? `${API_BASE}/api/download/${item.task_id}` : (item.cdn_url || '#');
+        const dlLabel = item.task_id ? '⬇ Video sạch' : '⬇ Tải gốc';
+        const soraBtn = soraHref ? `<a class="btn-sm" href="${soraHref}" target="_blank">↗ Sora</a>` : '';
+        actionsHtml = `<a class="btn-sm btn-sm-green" href="${dlHref}" target="_blank" download>${dlLabel}</a>${soraBtn}`;
+      }
+      return `<div class="history-row" id="hist-row-${item.task_id || item.ts}">
+        <div class="history-thumb">🎬</div>
+        <div class="history-info">
+          <div class="history-title" title="${title}">${item.title || 'sora_video'}</div>
+          <div class="history-time">${formatRelTime(item.ts)}</div>
+        </div>
+        <div class="history-actions">${actionsHtml}</div>
+      </div>`.trim();
+    }).join('');
+  }
+
+  async function submitForWM() {
+    if (!_soraPreviewData) return;
+    const cdnUrl = _soraPreviewData.cdn_url;
+    setSubmitState(true, cdnUrl);
+    try {
+      const res = await fetch(
+        `${PROXY_BASE}/submit_url?url=${encodeURIComponent(cdnUrl)}&cleaner_type=${encodeURIComponent(selectedModel)}`,
+        { method: 'POST' }
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      toast(`✅ Đã gửi! Task ID: ${(data.task_id || '').substring(0, 8)}…`, 'success');
+      hidePreview();
+      fetchQueue();
+    } catch (err) {
+      toast(`❌ Lỗi: ${err.message}`, 'error');
+    } finally {
+      setSubmitState(false);
+    }
+  }
+
+  // ──────────────────────────────────────────────
+  //  Queue / status polling
+  // ──────────────────────────────────────────────
+  async function fetchQueue() {
+    try {
+      const res  = await fetch(`${API_BASE}/api/queue`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      updateUI(data);
+    } catch (err) {
+      setConnectionError();
+    }
+  }
+
+  function setConnectionError() {
+    document.getElementById('brand-dot').classList.remove('active');
+    const badge = document.getElementById('status-badge');
+    badge.textContent = 'Mất kết nối';
+    badge.classList.remove('busy');
+    document.getElementById('stat-status').textContent = '⚠️';
+    document.getElementById('stat-queue').textContent  = '—';
+    document.getElementById('stat-active').textContent = '—';
+  }
+
+  async function updateUI(data) {
+    const { summary, waiting_queue, current_task_id } = data;
+    const dot   = document.getElementById('brand-dot');
+    const badge = document.getElementById('status-badge');
+
+    if (summary.is_busy) {
+      dot.classList.add('active');
+      badge.textContent = 'Đang xử lý';
+      badge.classList.add('busy');
+    } else {
+      dot.classList.remove('active');
+      badge.textContent = 'Sẵn sàng';
+      badge.classList.remove('busy');
+    }
+
+    document.getElementById('stat-status').textContent = summary.is_busy ? 'Bận' : 'Rảnh';
+    document.getElementById('stat-queue').textContent  = summary.queue_length ?? 0;
+    document.getElementById('stat-active').textContent = summary.total_active ?? 0;
+
+    // Update live queue and re-render unified panel
+    _liveQueue = [...(waiting_queue || [])].sort((a, b) =>
+      new Date(b.created_at || 0) - new Date(a.created_at || 0)
+    );
+    if (current_task_id && !_liveQueue.find(t => t.id === current_task_id)) {
+      // Fetch live percentage for the actively running task
+      try {
+        const r = await fetch(`${API_BASE}/api/results?remove_task_id=${encodeURIComponent(current_task_id)}`);
+        if (r.ok) {
+          const t = await r.json();
+          _liveQueue.unshift({ id: current_task_id, status: t.status || 'PROCESSING', percentage: t.percentage || 0 });
+        } else {
+          _liveQueue.unshift({ id: current_task_id, status: 'PROCESSING', percentage: 0 });
+        }
+      } catch {
+        _liveQueue.unshift({ id: current_task_id, status: 'PROCESSING', percentage: 0 });
+      }
+    }
+    renderHistoryPanel();
+  }
+
+  async function renderTasks(currentId, waitingQueue) {
+    const body = document.getElementById('task-list-body');
+    const rows = [];
+
+    if (currentId) {
+      try {
+        const res  = await fetch(`${API_BASE}/api/results?remove_task_id=${encodeURIComponent(currentId)}`);
+        const task = await res.json();
+        rows.push({ id: currentId, ...task, is_current: true });
+      } catch (_) {}
+    }
+
+    if (waitingQueue && waitingQueue.length > 0) {
+      waitingQueue.forEach(t => rows.push({ ...t, is_current: false }));
+    }
+
+    if (rows.length === 0) {
+      body.innerHTML = '<div class="empty-state">Chưa có nhiệm vụ nào. Upload video để bắt đầu.</div>';
+      return;
+    }
+
+    body.innerHTML = '<div class="task-list">' + rows.map(renderRow).join('') + '</div>';
+  }
+
+  function renderRow(task) {
+    const { id, status, percentage = 0, video_path, download_url } = task;
+    const shortId = id ? id.substring(0, 16) + '…' : '—';
+    const name    = (video_path && video_path !== 'Processing...')
+                  ? video_path.split(/[\\/]/).pop()
+                  : `Task ${id ? id.substring(0, 8) : ''}…`;
+
+    const pill = getPill(status);
+
+    const pct = Math.min(100, Math.max(0, percentage || 0));
+    const progressHtml = `
+      <div class="progress-wrap">
+        <div class="progress-track">
+          <div class="progress-fill${status === 'ERROR' ? ' error' : ''}" style="width:${pct}%"></div>
+        </div>
+        <span class="progress-pct">${pct}%</span>
+      </div>`;
+
+    const dlHtml = (status === 'FINISHED' && id)
+      ? `<a class="dl-btn" href="${API_BASE}/api/download/${encodeURIComponent(id)}" target="_blank" download>
+           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+             <polyline points="7 10 12 15 17 10"/>
+             <line x1="12" y1="15" x2="12" y2="3"/>
+           </svg>
+           Tải về
+         </a>`
+      : '<span style="color:var(--text-3);font-size:12px;">—</span>';
+
+    return `
+      <div class="task-row">
+        <div>
+          <div class="task-name" title="${escHtml(name)}">${escHtml(name)}</div>
+          <div class="task-id">${escHtml(shortId)}</div>
+        </div>
+        <div>${pill}</div>
+        <div>${progressHtml}</div>
+        <div>${dlHtml}</div>
+      </div>`;
+  }
+
+  function getPill(status) {
+    const map = {
+      FINISHED:   ['pill-green',  '✓ Xong'],
+      PROCESSING: ['pill-blue',   '⟳ Đang xử lý'],
+      QUEUED:     ['pill-gray',   '· Chờ'],
+      UPLOADING:  ['pill-orange', '↑ Đang upload'],
+      ERROR:      ['pill-red',    '✕ Lỗi'],
+    };
+    const [cls, label] = map[status] || ['pill-gray', status || '—'];
+    return `<span class="pill ${cls}"><span class="pill-dot"></span>${label}</span>`;
+  }
+
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // ──────────────────────────────────────────────
+  //  Kick off polling
+  // ──────────────────────────────────────────────
+  // ──────────────────────────────────────────────
+  //  Bookmarklet builder
+  //  Runs on sora.chatgpt.com — fetches blob from the playing <video>
+  //  and POSTs it to our proxy /submit_blob (has CORS)
+  // ──────────────────────────────────────────────
+  function buildBookmarklet(model) {
+    const proxyUrl = PROXY_BASE; // e.g. http://localhost:5345
+    const code = `(async()=>{
+const PROXY='${proxyUrl}';
+const MODEL='${model}';
+// --- Strategy 1: extract post ID from URL → call Sora internal API ---
+const m=location.pathname.match(/\\/p\\/(s_[a-zA-Z0-9]+)/);
+let videoUrl=null;
+if(m){
+  const postId=m[1];
+  try{
+    const apiRes=await fetch('https://sora.chatgpt.com/backend/project_y/post/'+postId,{
+      headers:{'accept':'*/*','oai-package-name':'com.openai.sora'},
+      credentials:'include'
+    });
+    if(apiRes.ok){
+      const data=await apiRes.json();
+      const att=(data.post||data).attachments?.[0];
+      videoUrl=att?.encodings?.source?.path||att?.url||att?.downloadable_url||null;
+    }
+  }catch(e){}
+}
+// --- Strategy 2: fallback – grab blob src from playing <video> element ---
+if(!videoUrl){
+  const vs=[...document.querySelectorAll('video')];
+  const v=vs.find(x=>!x.paused&&x.readyState>=2)||vs.find(x=>x.readyState>=2)||vs[0];
+  if(v){const s=v.src||v.currentSrc;if(s)videoUrl=s;}
+}
+if(!videoUrl){return alert('Không lấy được link video. Mở video rồi thử lại.');}
+if(!confirm('Gửi video lên Watermark Remover?\\nModel: '+MODEL)){return;}
+try{
+  if(videoUrl.startsWith('blob:')){
+    // blob URL – must send bytes
+    const r=await fetch(videoUrl);
+    if(!r.ok)throw new Error('Fetch blob lỗi: '+r.status);
+    const blob=await r.blob();
+    const fd=new FormData();
+    fd.append('video',new File([blob],'sora_video.mp4',{type:'video/mp4'}));
+    const res=await fetch(PROXY+'/submit_blob?cleaner_type='+MODEL,{method:'POST',body:fd});
+    if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.detail||res.statusText);}
+    const d=await res.json();
+    alert('✅ Đã gửi!\\nTask ID: '+(d.task_id||'').substring(0,8)+'...\\nQuay lại site để theo dõi!');
+  } else {
+    // CDN URL – send URL string, proxy downloads it server-side (fast!)
+    const res=await fetch(PROXY+'/submit_url?url='+encodeURIComponent(videoUrl)+'&cleaner_type='+MODEL,{method:'POST'});
+    if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.detail||res.statusText);}
+    const d=await res.json();
+    alert('✅ Đã gửi!\\nTask ID: '+(d.task_id||'').substring(0,8)+'...\\nQuay lại site để theo dõi!');
+  }
+}catch(err){alert('❌ Lỗi: '+err.message);}
+})();`;
+    return 'javascript:' + encodeURIComponent(code);
+  }
+
+  function updateBookmarklet() {
+    const a = document.getElementById('bm-link');
+    if (a) a.href = buildBookmarklet(selectedModel);
+  }
+
+  // Init bookmarklet href
+  updateBookmarklet();
+
+  // Load local history
+  renderHistoryPanel();
+
+  // ──────────────────────────────────────────────
+  //  Sync backend queue → lịch sử khi tải trang
+  // ──────────────────────────────────────────────
+  async function syncQueueToHistory() {
+    try {
+      const res = await fetch(`${API_BASE}/api/queue`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const queue = data.waiting_queue || [];
+      if (data.current_task_id) {
+        // current running task may not be in waiting_queue
+        const inQueue = queue.find(t => t.id === data.current_task_id);
+        if (!inQueue) queue.unshift({ id: data.current_task_id, status: 'PROCESSING', percentage: 0 });
+      }
+      if (queue.length === 0) return;
+
+      const list = loadHistory();
+      const knownIds = new Set(list.map(x => x.task_id));
+      let changed = false;
+
+      for (const task of queue) {
+        if (knownIds.has(task.id)) {
+          // update existing entry if it changed state
+          const idx = list.findIndex(x => x.task_id === task.id);
+          if (idx !== -1) {
+            const item = list[idx];
+            if (task.status === 'FINISHED' && item.done === false) {
+              item.done = true; item.percentage = 100; changed = true;
+            } else if (task.status === 'ERROR' && item.done === false) {
+              item.done = true; item.error = true; changed = true;
+            } else if (item.done === false && task.percentage !== item.percentage) {
+              item.percentage = task.percentage; changed = true;
+            }
+          }
+        } else {
+          // new entry not yet in history
+          const isDone    = task.status === 'FINISHED';
+          const isError   = task.status === 'ERROR';
+          const isPending = !isDone && !isError;
+          const name = task.video_path
+            ? task.video_path.split(/[\\/]/).pop().replace(/^[a-f0-9-]+_/, '') : 'sora_video';
+          list.push({
+            task_id   : task.id,
+            title     : name,
+            sora_url  : null,
+            ts        : new Date(task.created_at || Date.now()).getTime(),
+            done      : isDone || isError ? true : false,
+            error     : isError || undefined,
+            percentage: task.percentage || 0,
+          });
+          knownIds.add(task.id);
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        // sort newest first
+        list.sort((a, b) => b.ts - a.ts);
+        saveHistory(list);
+        renderHistoryPanel();
+      }
+
+      // resume watching any still-pending tasks
+      for (const task of queue) {
+        if (task.status !== 'FINISHED' && task.status !== 'ERROR') {
+          const item = list.find(x => x.task_id === task.id);
+          const title = item ? item.title : task.id.substring(0, 8);
+          watchTaskForHistory(task.id, title, null);
+        }
+      }
+    } catch (_) {}
+  }
+
+  // ──────────────────────────────────────────────
+  //  Kick off polling
+  // ──────────────────────────────────────────────
+  fetchQueue();
+  pollTimer = setInterval(fetchQueue, POLL_MS);
+  syncQueueToHistory();
+</script>
+</body>
+</html>
+
